@@ -11,12 +11,15 @@ __pycache__/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+*.egg-info/
 
 # JavaScript / Next.js
 node_modules/
 .next/
 out/
 coverage/
+*.tsbuildinfo
+apps/web/src/app/favicon.ico
 
 # Local data, model files, and generated artifacts
 data/local/
