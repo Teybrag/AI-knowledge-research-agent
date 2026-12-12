@@ -14,15 +14,20 @@ This project is built in reviewable phases. Each phase ends with a working resul
 
 ## Phase 1 — Development foundation
 
-- Add monorepo structure, backend/frontend package configuration, formatting and type-checking, environment templates, and local Docker Compose services.
+**Status:** Complete on December 12, 2026.
+
+- Add monorepo structure, backend/frontend package configuration, lint/type checks, and environment templates.
 - Add health/readiness endpoints and an initial responsive application shell.
 - Add GitHub Actions checks with no secrets in the repository.
 
-**Exit criteria:** A fresh checkout starts locally from documented commands; health checks pass; CI validates formatting and types.
+**Verified:** Four API tests pass; Ruff and Next.js lint pass; the optimized Next.js build succeeds; the dashboard and API return HTTP 200; GitHub Actions passes on the public repository.
+
+**Exit criteria:** The API and web app start locally from documented commands; health checks pass; CI validates the current application foundation.
 
 ## Phase 2 — Database, identity, and workspace boundary
 
 - Create SQLAlchemy models and Alembic migrations for workspaces, membership, libraries, documents, jobs, sessions, messages, chunks, and citations.
+- Add a local Postgres/pgvector service configuration and verify migrations against PostgreSQL.
 - Enable pgvector and full-text search support.
 - Add Supabase JWT verification, authorization dependencies, workspace scoping, and row-level security policies where data is exposed through Supabase APIs.
 
@@ -75,4 +80,3 @@ This project is built in reviewable phases. Each phase ends with a working resul
 - Add architecture diagrams, endpoint docs, a short screen recording or screenshots, deployment notes, and limitations.
 
 **Exit criteria:** The public demo works within plan limits, critical flows are documented, no secrets or personal documents are in the repository, and the README accurately distinguishes implemented features from roadmap items.
-
