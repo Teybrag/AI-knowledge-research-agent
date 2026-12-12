@@ -11,7 +11,7 @@ export default function ApiStatus() {
     const controller = new AbortController();
     const baseUrl = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000";
 
-    fetch(`${baseUrl}/api/v1/health`, { cache: "no-store", signal: controller.signal })
+    fetch(`${baseUrl}/api/v1/ready`, { cache: "no-store", signal: controller.signal })
       .then((response) => {
         if (!response.ok) throw new Error("API returned an error");
         setStatus("online");

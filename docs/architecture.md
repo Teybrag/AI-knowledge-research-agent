@@ -1,6 +1,6 @@
 # System Architecture
 
-**Status:** Approved by the owner on December 12, 2026. Phase 1 foundation is in progress.
+**Status:** Approved by the owner on December 12, 2026. The local document-to-cited-answer path is implemented; cloud hosting and advanced research workflows remain future work.
 
 ## 1. Product boundary
 
@@ -16,14 +16,14 @@ The first release is not intended to promise enterprise scale, guaranteed uptime
 | UI | Tailwind CSS and shadcn/ui | Fast, reusable styling primitives that can support a polished product interface without a paid component service. |
 | API | Python, FastAPI, Pydantic | Typed request/response validation, asynchronous endpoints, and generated OpenAPI documentation. |
 | Database access | SQLAlchemy 2 and Alembic | Explicit relational models, transaction boundaries, and reviewed schema migrations. |
-| RAG framework | LlamaIndex core | Its document and node abstractions fit ingestion and context assembly. Application-owned retrieval SQL remains explicit so filters, ranking, and citation rules stay inspectable. |
+| RAG framework | Direct SQLAlchemy/PostgreSQL implementation | The initial feature set is small enough to keep retrieval SQL, tenant filters, ranking, and citation checks explicit without a second orchestration dependency. |
 | PDF / Word extraction | PyMuPDF and python-docx | Separate, established parsers for page-aware PDF extraction and DOCX paragraphs/tables. |
 | Database | PostgreSQL with pgvector | One durable store for application records, vector embeddings, and PostgreSQL full-text search. |
 | Authentication | Supabase Auth | Managed sign-in for the portfolio build; the API verifies access tokens and derives the actor from the token subject. |
-| File storage | Supabase Storage private bucket | Original files stay out of the public web root and are accessed through authorization checks or short-lived signed URLs. |
+| File storage | Private local directory by default; optional Supabase Storage adapter | Local development stays self-contained. Hosted deployments can use a private bucket with a backend-only service-role key. |
 | Ingestion queue | PostgreSQL `ingestion_jobs` table | Durable, low-volume job queue without another paid/free-tier service. Workers claim jobs with row locks, record attempts, and retry failures. |
-| Embeddings | `sentence-transformers/all-MiniLM-L6-v2`, behind an adapter | A small, local English embedding model avoids per-token API charges for the first version. Keep model name and vector dimension in configuration and migrations. |
-| Generation | Ollama with a locally installed instruction model, behind an adapter | Local inference keeps document text off a hosted model API and does not require an API key. Speed and model quality depend on available memory/CPU/GPU. |
+| Embeddings | Ollama `nomic-embed-text` through a provider adapter; 768 dimensions | Local inference avoids an embedding API charge. A model or dimension change requires a new index strategy and re-embedding. |
+| Generation | Ollama `qwen2.5:3b` by default, through a provider adapter | Local inference keeps document text off hosted model APIs and requires no provider key. Speed and quality depend on available memory/CPU/GPU. |
 | Evaluation | A versioned JSONL benchmark plus a small evaluation module; Ragas may be added after the baseline | Retrieval metrics can be computed deterministically; judge-based metrics can use the same local model and be reported separately. |
 | Local environment | Docker Compose, Python virtual environment, Node.js LTS | Reproducible local Postgres/pgvector and app services without needing a cloud account to develop. |
 | CI | GitHub Actions | Run formatting, type checks, and automated tests on pushes and pull requests within GitHub's free public-repository offering. |
@@ -65,8 +65,8 @@ flowchart TB
 
     subgraph Models[Local model services]
         PARSE[PyMuPDF / python-docx]
-        EMB[Sentence Transformers]
-        OLLAMA[Ollama generation model]
+        EMB[Ollama embeddings]
+        OLLAMA[Ollama chat model]
     end
 
     UI -->|Bearer token| API
@@ -91,19 +91,19 @@ flowchart TB
 
 1. The browser obtains a Supabase Auth access token and calls the FastAPI upload endpoint.
 2. The API verifies the token, derives the user ID from its subject, checks workspace membership, validates extension, MIME type, file signature, and configured size limits.
-3. The API writes the original to a private bucket under a server-generated path. It records a document row and an `queued` job in one controlled workflow; retries are idempotent by document version and content hash.
+3. The API writes the original to a private local directory or a private Supabase bucket under a server-generated path. It records a document row and an `queued` job; duplicate content in one library is rejected by SHA-256.
 4. A worker claims a queued job, marks the document `processing`, and downloads the private object using server credentials.
-5. The parser extracts text while preserving PDF page numbers and DOCX paragraph/table order. Empty or unreadable files fail with a clear status and reason.
+5. The parser extracts text while preserving PDF page numbers and DOCX paragraph/table order. Empty or unreadable files fail with a clear status and reason. Image-only PDFs need OCR, which is not implemented yet.
 6. A page/section-aware chunker creates overlapping chunks with document, page, section, and chunk-order metadata. Chunk size and overlap are configuration, not hidden constants.
 7. The local embedding adapter creates vectors. A transaction writes chunks and vectors and marks the document `ready`; failures are retried with bounded attempts and then marked `failed`.
 
 ### Research question
 
-1. The API verifies identity and access to the session and selected libraries.
+1. The API verifies identity and confirms every selected library belongs to the caller's personal workspace.
 2. The retrieval service embeds the query, filters to the authorized workspace/library/document set, retrieves vector candidates and PostgreSQL full-text candidates, and fuses the rankings. Optional reranking is a later measured improvement.
 3. The research service assembles a bounded evidence pack with stable source IDs and page metadata. Prior conversation is included only within the same authorized session and does not replace evidence retrieval.
-4. The model is instructed to use the evidence pack, return a structured answer and source IDs, and abstain when evidence is insufficient.
-5. The API validates each returned source ID against the evidence pack, stores the turn, and returns answer text, citations, and an explicit not-found/insufficient-evidence outcome when applicable.
+4. The model is instructed to return separate factual claims with source IDs. The API validates each claim's IDs against the retrieved evidence, drops claims without a valid source, and adds inline citation markers.
+5. The API stores a research session, answer, and citations, and returns the source text and an explicit insufficient-evidence result. A history/follow-up UI is not implemented yet.
 6. The source panel opens the authorized document at the cited page/passage. A citation is never accepted merely because the model returned a plausible document name or page number.
 
 ### Summaries, comparison, and reports
@@ -150,27 +150,27 @@ Authentication identities remain in Supabase Auth; application tables refer to t
 
 ## 8. Free-tier and privacy plan
 
-The project is designed so local development and inference need no paid cloud service or model API key. Hosted free plans are useful for a portfolio demo, but they have limits and do not provide production guarantees.
+The local workflow uses free/open-source software and no paid model API: GitHub for source control and public-repository CI, Docker Compose with the pgvector PostgreSQL image, and Ollama for local embedding and generation. Optional hosted tiers can serve as a portfolio demo but have limits and do not provide production guarantees.
 
 | Service | Planned use | Current free-plan reality |
 | --- | --- | --- |
 | GitHub | Public source repository and CI | Public project ownership and workflow history under the owner's account. |
-| Supabase Free | Postgres/pgvector, Auth, private file storage | Current plan lists 500 MB database, 1 GB file storage, 50,000 monthly active users, 5 GB egress, and pauses free projects after one week of inactivity. Keep demo uploads small and back up anything important outside the free project. |
-| Vercel Hobby | Personal portfolio frontend | Free for personal projects; its terms limit Hobby use to non-commercial/personal use. Appropriate for an individual portfolio demo, not a commercial launch. |
-| Render Free | Optional FastAPI demo service | Free web services spin down after 15 minutes idle and can take about a minute to wake. Their local filesystem is ephemeral. Do not store uploads there or use its free Postgres for durable project data; that database expires after 30 days. |
-| Ollama + local model | Default generation for development | No per-request provider charge; compute is supplied by the developer's computer. Larger models may be slow or not fit available memory. |
-| Sentence Transformers model | Local embeddings | Model downloads and inference use local resources; no embedding API fee. |
+| GitHub public repository | Source, issue tracking, CI | Standard GitHub-hosted Actions runners are free for public repositories, per the official billing documentation. |
+| Supabase Free (optional) | Postgres/pgvector, Auth, private file storage | Free tier has quotas and may pause inactive projects. Verify current limits before deployment; keep backups of anything important. |
+| Vercel Hobby (optional) | Personal portfolio frontend | Vercel describes Hobby as for personal, non-commercial use. It hosts the web app, not this API/worker/model stack. |
+| Ollama + local model | Embeddings and generation | No per-request provider charge; inference uses the developer's computer. Model speed depends on available memory/CPU/GPU. |
+| pgvector PostgreSQL Docker image | Local vector database | Runs locally without a hosted database account; the developer supplies disk and compute. |
 | Gemini Developer API Free Tier (optional) | Hosted demo inference only, if selected | Has a no-cost tier for certain models, with limits; Google's pricing page says free-tier content may be used to improve its products. Do not send private, confidential, or personal documents through this option. |
 
-**Recommended path:** build and validate locally with Postgres/pgvector, Ollama, and local embeddings; optionally host the frontend on Vercel, use Supabase Free for persistent demo data, and host the API on Render Free. Keep Ollama local for private documents. A hosted public demo using an external free-tier model should use only documents that are already public and should clearly disclose that provider. No free tier is an uptime, backup, privacy, or capacity guarantee.
+**Current path:** develop and run locally with Postgres/pgvector, Ollama, and private local storage. The API includes optional Supabase Auth and private Storage adapters; the web app can be deployed as a personal Vercel project. A complete hosted demo still needs a reachable API, worker, and Ollama-compatible model service. No cloud resources or secrets have been provisioned for this repository. No free tier is an uptime, backup, privacy, or capacity guarantee.
 
 Official plan and security references (checked December 2026):
 
 - [Supabase pricing](https://supabase.com/pricing) · [pgvector and vector columns](https://supabase.com/docs/guides/ai/vector-columns) · [private Storage access control](https://supabase.com/docs/guides/storage/security/access-control)
 - [Vercel Hobby plan](https://vercel.com/docs/plans/hobby)
 - [Render free service limits](https://render.com/docs/free)
-- [Ollama pricing](https://ollama.com/pricing) · [Ollama local model setup](https://ollama.com/download)
-- [Gemini API pricing and free-tier data note](https://ai.google.dev/gemini-api/docs/pricing)
+- [Ollama local model setup](https://ollama.com/download)
+- [GitHub Actions billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions)
 
 ## 9. Planned repository layout
 
@@ -214,8 +214,7 @@ knowledge-research-agent/
 
 - Exact supported file-size/page limits and chunk token size.
 - Supabase Auth sign-in method and workspace invitation flow.
-- The specific Ollama generation model after checking local hardware and quality on a small benchmark.
+- The Ollama generation model after checking local hardware and quality on an evaluation set.
 - Whether a reranker improves measured retrieval enough to justify its latency and model footprint.
 - License and screenshot policy.
 - Public demo model provider, if any, and its disclosure/consent language.
-

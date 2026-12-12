@@ -1,82 +1,41 @@
 # Delivery Roadmap
 
-This project is built in reviewable phases. Each phase ends with a working result and evidence that its acceptance criteria are met before the next phase begins.
+## Phase 0 — Architecture
 
-## Phase 0 — Architecture review
-
-**Status:** Complete; the owner approved the architecture on December 12, 2026.
-
-- Review the system diagram, technology choices, data model, privacy boundaries, free-tier plan, and proposed repository layout in [architecture.md](architecture.md).
-- Confirm or revise the architecture before implementation starts.
-- Confirm the license before publishing reusable source code beyond the documentation foundation.
-
-**Exit criteria:** Architecture approved. License choice remains open and will be recorded before the project invites external reuse.
+**Status: Complete.** The owner approved the architecture on December 12, 2026. See [architecture.md](architecture.md).
 
 ## Phase 1 — Development foundation
 
-**Status:** Complete on December 12, 2026.
+**Status: Complete.** Monorepo, FastAPI health endpoint, Next.js workspace, environment templates, and public-repository CI are in place.
 
-- Add monorepo structure, backend/frontend package configuration, lint/type checks, and environment templates.
-- Add health/readiness endpoints and an initial responsive application shell.
-- Add GitHub Actions checks with no secrets in the repository.
+## Phase 2 — Database, identity, and access boundaries
 
-**Verified:** Four API tests pass; Ruff and Next.js lint pass; the optimized Next.js build succeeds; the dashboard and API return HTTP 200; GitHub Actions passes on the public repository.
+**Status: Implemented; remote PostgreSQL migration check pending CI.** SQLAlchemy models cover users/workspaces, libraries, documents, chunks, jobs, research sessions, messages, and citations. Alembic enables pgvector and installs the schema. API endpoints scope reads and writes to the authenticated user's personal workspace. Supabase JWT validation is optional; local identity is limited to `APP_ENV=local`.
 
-**Exit criteria:** The API and web app start locally from documented commands; health checks pass; CI validates the current application foundation.
+## Phase 3 — Upload and asynchronous ingestion
 
-## Phase 2 — Database, identity, and workspace boundary
+**Status: Implemented.** PDF and DOCX uploads are size/type/signature checked and content-deduplicated. Original files go to private local storage by default, with an optional private Supabase Storage adapter. A PostgreSQL-backed worker extracts selectable PDF text and DOCX paragraphs/tables, preserves page/location metadata, chunks the text, creates local Ollama embeddings, and retries failures.
 
-- Create SQLAlchemy models and Alembic migrations for workspaces, membership, libraries, documents, jobs, sessions, messages, chunks, and citations.
-- Add a local Postgres/pgvector service configuration and verify migrations against PostgreSQL.
-- Enable pgvector and full-text search support.
-- Add Supabase JWT verification, authorization dependencies, workspace scoping, and row-level security policies where data is exposed through Supabase APIs.
+Scanned PDF OCR is not included yet.
 
-**Exit criteria:** Migrations can be applied and rolled back locally; access checks keep one workspace from reading another; API docs describe the initial contracts.
+## Phase 4 — Hybrid retrieval and citations
 
-## Phase 3 — Secure upload and asynchronous ingestion
+**Status: Implemented; quality benchmark pending.** The API filters by selected workspace libraries, searches pgvector and PostgreSQL full text, fuses rankings, asks Ollama for claims with evidence IDs, drops claims whose IDs are not in the retrieved set, and returns stored source excerpts with inline reference markers. An evaluation set and measured abstention threshold are still needed.
 
-- Implement PDF/DOCX upload validation, private storage, idempotency, document status, and retryable background jobs.
-- Extract page-aware text, normalize it, and create chunks with traceable source metadata.
-- Generate local embeddings and write vectors, lexical indexes, and job state.
+## Phase 5 — Advanced research workflows
 
-**Exit criteria:** A small test corpus can be uploaded and processed end to end; invalid, empty, duplicate, and failed files produce clear states without leaked content.
-
-## Phase 4 — Retrieval and source verification
-
-- Implement vector search, Postgres full-text search, workspace filters, and reciprocal-rank fusion.
-- Return stable evidence IDs, document labels, pages, and passages.
-- Add abstention thresholds and server-side validation of model citations.
-
-**Exit criteria:** A curated retrieval set measures recall@k/MRR; citations resolve to the right stored version/page; unrelated questions do not produce fabricated references.
-
-## Phase 5 — Research workflows
-
-- Add streaming Q&A, session-scoped follow-ups, summaries, multi-document comparison, contradiction candidates, and report export.
-- Keep generation behind a provider interface; local Ollama remains the default.
-- Add explicit prompt and model metadata to each answer for reproducibility.
-
-**Exit criteria:** Each workflow returns evidence-linked outputs and handles insufficient evidence clearly; conversation context cannot cross workspace/session boundaries.
+**Status: Planned.** Add session-scoped follow-ups, conversation memory, summaries, multi-document comparison, contradiction candidates, and exportable reports.
 
 ## Phase 6 — Product interface
 
-- Build dashboard, library, drag/drop upload, processing states, research workspace, history, source preview, and settings.
-- Support keyboard access, responsive layouts, loading/error/empty states, and clear privacy/status text.
+**Status: Core path implemented.** Responsive overview, authenticated library management, PDF/DOCX upload and processing states, multi-library research form, and source citations are present. Add document preview/download, saved history, profile/settings, and drag-and-drop polish.
 
-**Exit criteria:** A user can complete the upload-to-cited-answer journey without API tooling; key layouts work on desktop and mobile widths.
+## Phase 7 — Evaluation and hardening
 
-## Phase 7 — Evaluation, hardening, and observability
+**Status: Started.** Unit tests cover extraction, chunk metadata, ranking fusion, and API health. CI starts PostgreSQL with pgvector and applies the migration. Add end-to-end upload/research integration tests, retrieval/faithfulness metrics, structured operational logging, rate limits, and deletion lifecycle coverage.
 
-- Maintain a versioned evaluation corpus with expected evidence and answer criteria.
-- Report retrieval quality, answer relevance, faithfulness, citation coverage, abstention behavior, latency, and token/model metadata.
-- Add unit/integration coverage, structured logs, rate limits, upload limits, dependency checks, and migration/deletion lifecycle checks.
+## Phase 8 — Free-tier portfolio deployment
 
-**Exit criteria:** Benchmark results are reproducible; failures are observable without logging document content or secrets; security review items are resolved or documented.
+**Status: Not deployed.** The project uses GitHub Actions for public-repository CI and can be configured for a personal Vercel frontend with Supabase Auth/Postgres/private Storage. A complete hosted instance still needs a reachable API, worker, and model service; do not route private documents to a public model endpoint.
 
-## Phase 8 — Free-tier portfolio demo
-
-- Deploy a personal frontend to Vercel Hobby, persistent demo database/files to Supabase Free, and optionally the API to Render Free.
-- Keep all document files in private storage. Do not rely on Render's ephemeral filesystem or expiring free database.
-- Use local Ollama for private data. If a hosted free-tier model is chosen for public sample documents, disclose its provider/data terms and never route private documents to it.
-- Add architecture diagrams, endpoint docs, a short screen recording or screenshots, deployment notes, and limitations.
-
-**Exit criteria:** The public demo works within plan limits, critical flows are documented, no secrets or personal documents are in the repository, and the README accurately distinguishes implemented features from roadmap items.
+Deployment is complete only after the live upload-to-cited-answer flow works, quotas and privacy settings have been reviewed, and the public README describes actual availability.

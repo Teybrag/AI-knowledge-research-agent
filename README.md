@@ -1,88 +1,103 @@
 # AI Knowledge & Research Agent
 
-**A private, source-grounded workspace for researching across PDFs and Word documents.**
+A private workspace for organizing PDF and Word documents, searching their contents, and asking questions with inline citations to the exact source passages.
 
-The agent is designed to ingest a document library, retrieve evidence for a question, and return a structured answer with citations to the original document, page, and passage. It should say when the library does not contain enough evidence.
+**Maintainer:** [Teybrag_Kay](https://github.com/Teybrag)
 
-**Maintainer:** [Teybrag (Teybrag_Kay)](https://github.com/Teybrag)
+## What works
 
-## Project status
+- Private libraries and user-scoped API access. Local development uses a fixed local identity; optional Supabase Auth verifies signed access tokens.
+- PDF and DOCX upload with size/type checks, duplicate detection, and a private local or Supabase Storage adapter.
+- A PostgreSQL job queue with a retrying background worker, PDF page-aware extraction, DOCX paragraph/table extraction, and overlapping source chunks.
+- Local Ollama embeddings and answer generation. Retrieval combines pgvector cosine search with PostgreSQL full-text search, then fuses the rankings.
+- Answers are assembled from claims whose source IDs were checked against retrieved chunks. Unsupported claims are dropped; cited excerpts come from stored document text.
+- A responsive Next.js dashboard, library upload/status screens, and a multi-library research desk.
+- Alembic schema migration and GitHub Actions checks that run against PostgreSQL with pgvector.
 
-The architecture is approved. Phase 1 now contains a FastAPI service with an environment-backed health endpoint and a responsive Next.js workspace dashboard that checks the live API. Document upload, indexing, retrieval, and cited answers are being added in later phases.
+Scanned PDF OCR, source preview/download, saved conversation history UI, multi-step follow-ups, summary/compare/report flows, and the retrieval evaluation benchmark remain future work. This repository does not claim those features are complete.
 
-The foundation checks are green: four API tests, Ruff lint, Next.js lint and production build, a live API health request, and the GitHub Actions workflow.
+## Free development stack
 
-## Architecture at a glance
+The complete local workflow uses open-source software and needs no paid AI API: [GitHub](https://github.com/Teybrag/AI-knowledge-research-agent) stores the project and runs CI for this public repository; [Docker Compose](https://docs.docker.com/compose/) runs PostgreSQL with pgvector; [Ollama](https://ollama.com/download) runs embeddings and the language model on your own computer. The pgvector database and uploaded files stay local by default.
 
-```mermaid
-flowchart LR
-    U[Researcher] --> W[Next.js web app]
-    W -->|JWT-authenticated API| A[FastAPI]
-    A --> AUTH[Supabase Auth]
-    A --> DB[(Postgres + pgvector)]
-    A --> FS[Private document storage]
-    A --> Q[(Durable ingestion jobs)]
-    Q --> WK[Ingestion worker]
-    WK --> FS
-    WK --> EX[PDF / DOCX extraction]
-    EX --> CH[Page-aware chunking]
-    CH --> EMB[Local embedding model]
-    EMB --> DB
-    A --> RET[Hybrid retrieval + evidence checks]
-    DB --> RET
-    RET --> LLM[Local Ollama model]
-    LLM --> A
-    A -->|Answer + verified source references| W
-```
+Optional hosted components are wired for a personal portfolio setup: Supabase can provide PostgreSQL, Auth, and a private Storage bucket; the Next.js app can be imported into Vercel Hobby. Supabase currently lists a free plan with limits, and Vercel describes Hobby as for personal, non-commercial use. Check their current [Supabase pricing](https://supabase.com/pricing) and [Vercel Hobby terms](https://vercel.com/docs/plans/hobby) before deploying. GitHub says standard GitHub-hosted Actions runners are free for public repositories ([billing details](https://docs.github.com/en/billing/concepts/product-billing/github-actions)).
 
-See [the full architecture](docs/architecture.md) for the component choices, workflow, data model, security boundaries, free-tier plan, and planned repository layout. See the [delivery roadmap](docs/roadmap.md) for implementation phases and completion criteria.
+No hosted demo has been deployed yet. A complete hosted instance also needs a reachable API and continuously running worker/model service; Vercel only hosts the web app. Keep private documents on local inference unless you have deliberately configured and reviewed the hosting and data path.
 
-## Planned capabilities
+## Run locally on Windows PowerShell
 
-- Private PDF and DOCX libraries with asynchronous, retryable ingestion.
-- Semantic and hybrid search over page-aware document chunks.
-- Answers, summaries, comparisons, and research reports grounded in retrieved evidence.
-- Citations that map back to the source document, page, and passage.
-- Conversation history scoped to the user's workspace and selected library.
-- A benchmark set for retrieval quality, answer faithfulness, and citation coverage.
+Prerequisites: Python 3.12, Node.js, npm, Docker Desktop, and Ollama.
 
-These are project goals, not implemented features yet.
-
-## Cost approach
-
-Local development and model inference are planned to run without paid APIs. A free-tier hosted demo is possible, with provider quotas, cold starts, and storage limits. The design keeps private document content on the local model path by default; any hosted model provider must be an explicit choice. See the [free-tier and privacy notes](docs/architecture.md#free-tier-and-privacy-plan).
-
-## Run the foundation locally
-
-Requirements: Python 3.12, Node.js, and npm.
-
-In PowerShell, from the repository root:
+From the repository root:
 
 ```powershell
+docker compose -f infra/compose.yaml up -d db
+Copy-Item apps/api/.env.example apps/api/.env
+$env:SQLALCHEMY_CEXTENSION = "0"
 python -m venv apps/api/.venv
 apps/api/.venv/Scripts/python.exe -m pip install -e "apps/api[dev]"
-Copy-Item apps/api/.env.example .env
-apps/api/.venv/Scripts/python.exe -m uvicorn knowledge_agent.main:app --app-dir apps/api/src --reload
+ollama pull nomic-embed-text
+ollama pull qwen2.5:3b
 ```
 
-In a second PowerShell window:
+Apply the database migration and start the API. Keep this terminal open:
+
+```powershell
+Set-Location apps/api
+.venv\Scripts\alembic.exe -c alembic.ini upgrade head
+.venv\Scripts\python.exe -m uvicorn knowledge_agent.main:app --app-dir src --reload
+```
+
+In a second terminal, start the document worker:
+
+```powershell
+Set-Location apps/api
+$env:SQLALCHEMY_CEXTENSION = "0"
+.venv\Scripts\python.exe -m knowledge_agent.workers.run
+```
+
+In a third terminal, start the web app:
 
 ```powershell
 Set-Location apps/web
 Copy-Item .env.example .env.local
-npm install
+npm ci
 npm run dev
 ```
 
-Open `http://localhost:3000`. The API is available at `http://localhost:8000`; interactive API documentation is at `http://localhost:8000/docs`.
+Open `http://localhost:3000`. API documentation is at `http://localhost:8000/docs`. Local authentication is intended only for development. Uploaded files are kept under `data/local/` and are excluded from Git.
 
-Run the API checks from the repository root:
+On managed Windows systems where application-control blocks SQLAlchemy's optional compiled extension, `SQLALCHEMY_CEXTENSION=0` selects its Python implementation. Other environments can omit that variable.
+
+## Optional Supabase Auth, database, and storage
+
+Use this when you want cloud persistence instead of the local Docker database and disk:
+
+1. Create a Supabase project and enable the `vector` extension. Apply the Alembic migration to its PostgreSQL database.
+2. Create a **private** Storage bucket named `documents`.
+3. Set the API environment values `DATABASE_URL`, `AUTH_MODE=supabase`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `STORAGE_BACKEND=supabase`, and `SUPABASE_STORAGE_BUCKET=documents`. Keep the service-role key only on the API/worker server; never put it in the web app or repository.
+4. Set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` in the web app. The sign-in and account-creation screen uses Supabase Auth and sends the user's access token to the API.
+5. In Vercel, import this GitHub repository and set the project root to `apps/web`. Add `NEXT_PUBLIC_API_BASE_URL`, `NEXT_PUBLIC_SUPABASE_URL`, and `NEXT_PUBLIC_SUPABASE_ANON_KEY` as web environment variables. Set API/worker values `APP_ENV=production`, `FRONTEND_ORIGIN` to the exact Vercel origin, and `OLLAMA_BASE_URL` to a model service reachable by the API/worker.
+
+The database migration creates the relational schema and vector/full-text indexes. Private bucket creation and provider credentials are intentionally not automated from source code.
+
+## Checks
+
+From the repository root after installing the API dependencies and web packages:
 
 ```powershell
 apps/api/.venv/Scripts/python.exe -m pytest apps/api/tests
 apps/api/.venv/Scripts/ruff.exe check apps/api/src apps/api/tests
+Set-Location apps/web
+npm run lint
+npm run build
 ```
 
-## License
+The GitHub Actions workflow additionally applies the migration to a fresh pgvector PostgreSQL service before running API checks.
 
-License selection is deferred until the owner chooses how the project should be reused.
+## Architecture and delivery plan
+
+- [System architecture and security boundaries](docs/architecture.md)
+- [Delivery roadmap and current status](docs/roadmap.md)
+
+The API publishes an OpenAPI schema at `/openapi.json`. License selection is still open; no license is claimed in this repository.
