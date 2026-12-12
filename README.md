@@ -10,6 +10,8 @@ The agent is designed to ingest a document library, retrieve evidence for a ques
 
 The architecture is approved. Phase 1 now contains a FastAPI service with an environment-backed health endpoint and a responsive Next.js workspace dashboard that checks the live API. Document upload, indexing, retrieval, and cited answers are being added in later phases.
 
+The foundation checks are green: four API tests, Ruff lint, Next.js lint and production build, a live API health request, and the GitHub Actions workflow.
+
 ## Architecture at a glance
 
 ```mermaid
@@ -84,4 +86,3 @@ apps/api/.venv/Scripts/ruff.exe check apps/api/src apps/api/tests
 ## License
 
 License selection is deferred until the owner chooses how the project should be reused.
-
