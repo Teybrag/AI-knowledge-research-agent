@@ -1,6 +1,6 @@
 # System Architecture
 
-**Status:** Proposed for owner review. No application implementation should begin until this architecture is approved.
+**Status:** Approved by the owner on December 12, 2026. Phase 1 foundation is in progress.
 
 ## 1. Product boundary
 
