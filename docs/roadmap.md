@@ -4,13 +4,13 @@ This project is built in reviewable phases. Each phase ends with a working resul
 
 ## Phase 0 — Architecture review
 
-**Status:** Prepared for review.
+**Status:** Complete; the owner approved the architecture on December 12, 2026.
 
 - Review the system diagram, technology choices, data model, privacy boundaries, free-tier plan, and proposed repository layout in [architecture.md](architecture.md).
 - Confirm or revise the architecture before implementation starts.
 - Confirm the license before publishing reusable source code beyond the documentation foundation.
 
-**Exit criteria:** Owner approves the architecture and the license choice is recorded.
+**Exit criteria:** Architecture approved. License choice remains open and will be recorded before the project invites external reuse.
 
 ## Phase 1 — Development foundation
 
