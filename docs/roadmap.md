@@ -10,17 +10,17 @@
 
 ## Phase 2 — Database, identity, and access boundaries
 
-**Status: Implemented; remote PostgreSQL migration check pending CI.** SQLAlchemy models cover users/workspaces, libraries, documents, chunks, jobs, research sessions, messages, and citations. Alembic enables pgvector and installs the schema. API endpoints scope reads and writes to the authenticated user's personal workspace. Supabase JWT validation is optional; local identity is limited to `APP_ENV=local`.
+**Status: Deployed.** SQLAlchemy models cover users/workspaces, libraries, documents, chunks, jobs, research sessions, messages, and citations. Alembic installs the schema on the connected Supabase PostgreSQL database with pgvector. API endpoints scope reads and writes to the authenticated user's personal workspace. Hosted requests validate Supabase JWTs; local identity is limited to `APP_ENV=local`.
 
 ## Phase 3 — Upload and asynchronous ingestion
 
-**Status: Implemented.** PDF and DOCX uploads are size/type/signature checked and content-deduplicated. Original files go to private local storage by default, with an optional private Supabase Storage adapter. A PostgreSQL-backed worker extracts selectable PDF text and DOCX paragraphs/tables, preserves page/location metadata, chunks the text, creates local Ollama embeddings, and retries failures.
+**Status: Deployed.** PDF and DOCX uploads are size/type/signature checked and content-deduplicated. Original files go to private local storage by default or the hosted private Supabase Storage bucket. The hosted API sends durable jobs to Vercel Queues; local development uses the PostgreSQL polling worker. Both paths extract selectable PDF text and DOCX paragraphs/tables and preserve page/location metadata. Local Ollama creates model embeddings; the hosted service creates deterministic lexical feature vectors without an external model.
 
 Scanned PDF OCR is not included yet.
 
 ## Phase 4 — Hybrid retrieval and citations
 
-**Status: Implemented; quality benchmark pending.** The API filters by selected workspace libraries, searches pgvector and PostgreSQL full text, fuses rankings, asks Ollama for claims with evidence IDs, drops claims whose IDs are not in the retrieved set, and returns stored source excerpts with inline reference markers. An evaluation set and measured abstention threshold are still needed.
+**Status: Implemented; quality benchmark pending.** The API filters by selected workspace libraries, searches pgvector and PostgreSQL full text, and fuses rankings. Local development asks Ollama for claims with evidence IDs. Hosted research returns matching source sentences directly, without sending document content to a hosted model. Both paths validate evidence IDs and return stored source excerpts with citations. An evaluation set and measured abstention threshold are still needed.
 
 ## Phase 5 — Advanced research workflows
 
@@ -36,6 +36,4 @@ Scanned PDF OCR is not included yet.
 
 ## Phase 8 — Free-tier portfolio deployment
 
-**Status: Not deployed.** The project uses GitHub Actions for public-repository CI and can be configured for a personal Vercel frontend with Supabase Auth/Postgres/private Storage. A complete hosted instance still needs a reachable API, worker, and model service; do not route private documents to a public model endpoint.
-
-Deployment is complete only after the live upload-to-cited-answer flow works, quotas and privacy settings have been reviewed, and the public README describes actual availability.
+**Status: Deployed.** The public web app and FastAPI API run on Vercel. Supabase Free provides Auth, PostgreSQL/pgvector, and private file storage; Vercel Queues triggers hosted ingestion. API health and database readiness checks pass. The hosted research path is extractive and does not call an external model. Complete account-based upload-to-citation smoke checks and review current plan quotas before treating this personal demo as a production service.

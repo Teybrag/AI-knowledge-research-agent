@@ -89,7 +89,7 @@ def answer_question(
             "answer": "I couldn't find evidence for this question in the selected documents.",
             "citations": [],
             "insufficient_evidence": True,
-            "model": settings.ollama_chat_model,
+            "model": settings.research_model_name,
         }
     provider = client or OllamaClient()
     query_vector = provider.embed([question])[0]
@@ -120,7 +120,7 @@ def answer_question(
             "answer": "I couldn't find evidence for this question in the selected documents.",
             "citations": [],
             "insufficient_evidence": True,
-            "model": settings.ollama_chat_model,
+            "model": settings.research_model_name,
         }
 
     source_rows = session.execute(
@@ -181,7 +181,7 @@ def answer_question(
         session_id=research_session.id,
         role="assistant",
         content=answer,
-        model_name=settings.ollama_chat_model,
+        model_name=settings.research_model_name,
         retrieval_metadata={"question": question, "source_ids": source_ids},
     )
     session.add(message)
@@ -202,5 +202,5 @@ def answer_question(
         "answer": answer,
         "citations": citations,
         "insufficient_evidence": insufficient,
-        "model": settings.ollama_chat_model,
+        "model": settings.research_model_name,
     }

@@ -8,19 +8,22 @@ A private workspace for organizing PDF and Word documents, searching their conte
 
 - Private libraries and user-scoped API access. Local development uses a fixed local identity; optional Supabase Auth verifies signed access tokens.
 - PDF and DOCX upload with size/type checks, duplicate detection, and a private local or Supabase Storage adapter.
-- A PostgreSQL job queue with a retrying background worker, PDF page-aware extraction, DOCX paragraph/table extraction, and overlapping source chunks.
-- Local Ollama embeddings and answer generation. Retrieval combines pgvector cosine search with PostgreSQL full-text search, then fuses the rankings.
+- A PostgreSQL job queue with retrying ingestion. The hosted app triggers jobs through Vercel Queues; local development uses the polling worker.
+- Local Ollama embeddings and answer generation. The hosted path uses stable lexical feature vectors and source sentence matching, so private document text is not sent to an external model provider.
+- Retrieval combines vector and PostgreSQL full-text rankings. Every answer cites passages stored from the source document.
 - Answers are assembled from claims whose source IDs were checked against retrieved chunks. Unsupported claims are dropped; cited excerpts come from stored document text.
 - A responsive Next.js dashboard, library upload/status screens, and a multi-library research desk.
 - Alembic schema migration and GitHub Actions checks that run against PostgreSQL with pgvector.
 
 Scanned PDF OCR, source preview/download, saved conversation history UI, multi-step follow-ups, summary/compare/report flows, and the retrieval evaluation benchmark remain future work. This repository does not claim those features are complete.
 
-## Free development stack
+## Free plans
 
-The complete local workflow uses open-source software and needs no paid AI API: [GitHub](https://github.com/Teybrag/AI-knowledge-research-agent) stores the project and runs CI for this public repository; [Docker Compose](https://docs.docker.com/compose/) runs PostgreSQL with pgvector; [Ollama](https://ollama.com/download) runs embeddings and the language model on your own computer. The pgvector database and uploaded files stay local by default.
+The public source repository and CI are on [GitHub](https://github.com/Teybrag/AI-knowledge-research-agent). The local development workflow uses [Docker Compose](https://docs.docker.com/compose/) for PostgreSQL with pgvector and [Ollama](https://ollama.com/download) for local embeddings and language generation. Local data stays on your computer by default.
 
-The web preview is live at [ai-knowledge-research-agent.vercel.app](https://ai-knowledge-research-agent.vercel.app). Supabase is provisioned through Vercel's marketplace integration for PostgreSQL, Auth, and a private Storage bucket. The API and its continuous worker/model service are not hosted yet, so online document processing and research are unavailable. The full workflow runs locally with the free development stack above. Review current [Supabase pricing](https://supabase.com/pricing) and [Vercel Hobby terms](https://vercel.com/docs/plans/hobby); Vercel describes Hobby as for personal, non-commercial use. GitHub says standard GitHub-hosted Actions runners are free for public repositories ([billing details](https://docs.github.com/en/billing/concepts/product-billing/github-actions)).
+The hosted app is live at [ai-knowledge-research-agent.vercel.app](https://ai-knowledge-research-agent.vercel.app), backed by the [FastAPI service](https://ai-knowledge-research-agent-api.vercel.app) and its [API reference](https://ai-knowledge-research-agent-api.vercel.app/docs). [Supabase](https://supabase.com/docs/guides/integrations/vercel-marketplace) is connected through Vercel's Marketplace for PostgreSQL, Auth, and private file storage. [Vercel Queues](https://vercel.com/docs/queues) handles hosted document processing.
+
+The hosted research mode selects and quotes matching sentences from the user's own documents. It does not generate responses with a hosted LLM or send document text to a third-party model. For model-generated answers, run the local workflow with Ollama. The services are configured on GitHub's public-repository offering, Vercel Hobby, and Supabase Free; each service has usage limits, and Vercel Hobby is for personal, non-commercial use. See [GitHub Actions billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions), [Vercel Hobby terms](https://vercel.com/docs/plans/hobby), and [Supabase pricing](https://supabase.com/pricing) for current limits.
 
 ## Run locally on Windows PowerShell
 
@@ -67,17 +70,11 @@ Open `http://localhost:3000`. API documentation is at `http://localhost:8000/doc
 
 On managed Windows systems where application-control blocks SQLAlchemy's optional compiled extension, `SQLALCHEMY_CEXTENSION=0` selects its Python implementation. Other environments can omit that variable.
 
-## Optional Supabase Auth, database, and storage
+## Hosted services
 
-Use this when you want cloud persistence instead of the local Docker database and disk:
+The hosted web app uses Supabase Auth. Create an account from the sign-in screen to use private libraries. Uploaded PDF and DOCX files are stored in a private Supabase bucket, indexed asynchronously, and kept separate by account. The API and queue consumer run on Vercel; the database and files use the Supabase resource connected through Vercel.
 
-1. Create a Supabase project and enable the `vector` extension. Apply the Alembic migration to its PostgreSQL database.
-2. Create a **private** Storage bucket named `documents`.
-3. Set the API environment values `DATABASE_URL`, `AUTH_MODE=supabase`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `STORAGE_BACKEND=supabase`, and `SUPABASE_STORAGE_BUCKET=documents`. Keep the service-role key only on the API/worker server; never put it in the web app or repository.
-4. Set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` in the web app. The sign-in and account-creation screen uses Supabase Auth and sends the user's access token to the API.
-5. In Vercel, import this GitHub repository and set the project root to `apps/web`. Add `NEXT_PUBLIC_API_BASE_URL`, `NEXT_PUBLIC_SUPABASE_URL`, and `NEXT_PUBLIC_SUPABASE_ANON_KEY` as web environment variables. Set API/worker values `APP_ENV=production`, `FRONTEND_ORIGIN` to the exact Vercel origin, and `OLLAMA_BASE_URL` to a model service reachable by the API/worker.
-
-The database migration creates the relational schema and vector/full-text indexes. Private bucket creation and provider credentials are intentionally not automated from source code.
+The deployed service uses source-only retrieval to keep uploaded document contents out of hosted model providers. The API health check is at `/api/v1/health`, database readiness is at `/api/v1/ready`, and OpenAPI is at `/openapi.json`.
 
 ## Checks
 

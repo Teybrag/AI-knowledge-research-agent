@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Literal
 from uuid import UUID
 
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -22,7 +23,12 @@ class Settings(BaseSettings):
     app_env: str = "local"
     api_v1_prefix: str = "/api/v1"
     frontend_origin: str = "http://localhost:3000"
-    database_url: str = "postgresql+psycopg://postgres:postgres@localhost:54322/postgres"
+    database_url: str = Field(
+        default="postgresql+psycopg://postgres:postgres@localhost:54322/postgres",
+        validation_alias=AliasChoices("DATABASE_URL", "POSTGRES_URL"),
+    )
+    database_pool_size: int = 5
+    database_max_overflow: int = 5
     auth_mode: str = "local"
     local_dev_user_id: UUID = UUID("00000000-0000-4000-8000-000000000001")
     supabase_url: str | None = None
@@ -31,12 +37,24 @@ class Settings(BaseSettings):
     storage_backend: Literal["local", "supabase"] = "local"
     storage_root: Path = Path("data/local")
     max_upload_bytes: int = 20 * 1024 * 1024
+    ai_backend: Literal["ollama", "extractive"] = "ollama"
+    ingestion_queue: Literal["local", "vercel"] = "local"
     ollama_base_url: str = "http://localhost:11434"
     ollama_chat_model: str = "qwen2.5:3b"
     ollama_embedding_model: str = "nomic-embed-text"
     embedding_dimensions: int = 768
     retrieval_top_k: int = 6
     worker_poll_seconds: int = 3
+
+    @property
+    def research_model_name(self) -> str:
+        if self.ai_backend == "extractive":
+            return "extractive evidence search"
+        return self.ollama_chat_model
+
+    @property
+    def embedding_model_name(self) -> str:
+        return "feature-hash-v1" if self.ai_backend == "extractive" else self.ollama_embedding_model
 
 
 @lru_cache

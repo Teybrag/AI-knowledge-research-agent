@@ -7,6 +7,7 @@ import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from tempfile import NamedTemporaryFile
+from uuid import UUID
 
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, joinedload
@@ -22,10 +23,15 @@ from knowledge_agent.services.text_extraction import extract_document
 logger = logging.getLogger(__name__)
 
 
-def process_one(session: Session, client: OllamaClient | None = None) -> bool:
+def process_one(
+    session: Session,
+    client: OllamaClient | None = None,
+    *,
+    job_id: UUID | None = None,
+) -> bool:
     now = datetime.now(UTC)
     abandoned_before = now - timedelta(minutes=10)
-    job = session.scalar(
+    statement = (
         select(IngestionJob)
         .options(
             joinedload(IngestionJob.document_version, innerjoin=True).joinedload(
@@ -38,7 +44,11 @@ def process_one(session: Session, client: OllamaClient | None = None) -> bool:
                 (IngestionJob.status == "processing") & (IngestionJob.locked_at < abandoned_before),
             )
         )
-        .order_by(IngestionJob.created_at)
+    )
+    if job_id is not None:
+        statement = statement.where(IngestionJob.id == job_id)
+    job = session.scalar(
+        statement.order_by(IngestionJob.created_at)
         .with_for_update(skip_locked=True, of=IngestionJob)
         .limit(1)
     )

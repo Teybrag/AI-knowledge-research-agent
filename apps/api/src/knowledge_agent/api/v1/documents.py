@@ -110,7 +110,7 @@ async def upload_document(
         document=document,
         version=1,
         parser_version="text-extraction-v1",
-        embedding_model=get_settings().ollama_embedding_model,
+        embedding_model=get_settings().embedding_model_name,
     )
     job = IngestionJob(document_version=version, status="queued")
     session.add_all([document, version, job])
@@ -128,6 +128,19 @@ async def upload_document(
         session.rollback()
         await run_in_threadpool(storage.delete, storage_key)
         raise
+    if get_settings().ingestion_queue == "vercel":
+        try:
+            from vercel.queue import send
+
+            await send("document-ingestion", {"job_id": str(job.id)}, idempotency_key=str(job.id))
+        except Exception as exc:
+            session.delete(document)
+            session.commit()
+            await run_in_threadpool(storage.delete, storage_key)
+            raise HTTPException(
+                status_code=503,
+                detail="The document queue is unavailable. Please retry the upload.",
+            ) from exc
     return document
 
 

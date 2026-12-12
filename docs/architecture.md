@@ -1,6 +1,6 @@
 # System Architecture
 
-**Status:** Approved by the owner on December 12, 2026. The local document-to-cited-answer path is implemented; cloud hosting and advanced research workflows remain future work.
+**Status:** The local workflow and hosted personal demo are implemented. The hosted API uses Supabase Free services and Vercel Hobby compute; advanced research workflows and evaluation remain future work.
 
 ## 1. Product boundary
 
@@ -20,10 +20,10 @@ The first release is not intended to promise enterprise scale, guaranteed uptime
 | PDF / Word extraction | PyMuPDF and python-docx | Separate, established parsers for page-aware PDF extraction and DOCX paragraphs/tables. |
 | Database | PostgreSQL with pgvector | One durable store for application records, vector embeddings, and PostgreSQL full-text search. |
 | Authentication | Supabase Auth | Managed sign-in for the portfolio build; the API verifies access tokens and derives the actor from the token subject. |
-| File storage | Private local directory by default; optional Supabase Storage adapter | Local development stays self-contained. Hosted deployments can use a private bucket with a backend-only service-role key. |
-| Ingestion queue | PostgreSQL `ingestion_jobs` table | Durable, low-volume job queue without another paid/free-tier service. Workers claim jobs with row locks, record attempts, and retry failures. |
-| Embeddings | Ollama `nomic-embed-text` through a provider adapter; 768 dimensions | Local inference avoids an embedding API charge. A model or dimension change requires a new index strategy and re-embedding. |
-| Generation | Ollama `qwen2.5:3b` by default, through a provider adapter | Local inference keeps document text off hosted model APIs and requires no provider key. Speed and quality depend on available memory/CPU/GPU. |
+| File storage | Private local directory in development; private Supabase Storage in the hosted app | The browser never receives the service-role key. |
+| Ingestion queue | PostgreSQL `ingestion_jobs` table; Vercel Queues trigger for hosted jobs | The database records job state and retries; Vercel Queues delivers hosted work. Local development polls the database. |
+| Embeddings | Ollama locally; deterministic 768-dimension lexical feature vectors when hosted | The hosted path sends no document text to an external model service. Changing embedding strategy requires re-indexing. |
+| Generation | Ollama `qwen2.5:3b` locally; extractive sentence matching when hosted | Local inference uses the developer's computer. Hosted answers quote ranked source sentences instead of using an external LLM. |
 | Evaluation | A versioned JSONL benchmark plus a small evaluation module; Ragas may be added after the baseline | Retrieval metrics can be computed deterministically; judge-based metrics can use the same local model and be reported separately. |
 | Local environment | Docker Compose, Python virtual environment, Node.js LTS | Reproducible local Postgres/pgvector and app services without needing a cloud account to develop. |
 | CI | GitHub Actions | Run formatting, type checks, and automated tests on pushes and pull requests within GitHub's free public-repository offering. |
@@ -49,8 +49,11 @@ flowchart TB
         RET[Retrieval service\nvector + lexical ranking]
         RES[Research service\nanswer · summarize · compare]
         WORKER[Ingestion worker]
+        QUEUE[Vercel Queues]
         API --> ID
         API --> ING
+        API --> QUEUE
+        QUEUE --> WORKER
         API --> RET
         API --> RES
         WORKER --> ING
@@ -81,7 +84,7 @@ flowchart TB
     PARSE --> EMB
     EMB --> PG
     RET --> PG
-    RES --> OLLAMA
+    RES -. local generation .-> OLLAMA
     RES -->|answer with source IDs| API
 ```
 
@@ -92,23 +95,23 @@ flowchart TB
 1. The browser obtains a Supabase Auth access token and calls the FastAPI upload endpoint.
 2. The API verifies the token, derives the user ID from its subject, checks workspace membership, validates extension, MIME type, file signature, and configured size limits.
 3. The API writes the original to a private local directory or a private Supabase bucket under a server-generated path. It records a document row and an `queued` job; duplicate content in one library is rejected by SHA-256.
-4. A worker claims a queued job, marks the document `processing`, and downloads the private object using server credentials.
+4. In the hosted app, Vercel Queues triggers the consumer. Local development uses a polling worker. The consumer claims a queued job, marks the document `processing`, and downloads the private object using server credentials.
 5. The parser extracts text while preserving PDF page numbers and DOCX paragraph/table order. Empty or unreadable files fail with a clear status and reason. Image-only PDFs need OCR, which is not implemented yet.
 6. A page/section-aware chunker creates overlapping chunks with document, page, section, and chunk-order metadata. Chunk size and overlap are configuration, not hidden constants.
-7. The local embedding adapter creates vectors. A transaction writes chunks and vectors and marks the document `ready`; failures are retried with bounded attempts and then marked `failed`.
+7. Local Ollama or the hosted lexical feature encoder creates vectors. A transaction writes chunks and vectors and marks the document `ready`; failures are retried with bounded attempts and then marked `failed`.
 
 ### Research question
 
 1. The API verifies identity and confirms every selected library belongs to the caller's personal workspace.
 2. The retrieval service embeds the query, filters to the authorized workspace/library/document set, retrieves vector candidates and PostgreSQL full-text candidates, and fuses the rankings. Optional reranking is a later measured improvement.
 3. The research service assembles a bounded evidence pack with stable source IDs and page metadata. Prior conversation is included only within the same authorized session and does not replace evidence retrieval.
-4. The model is instructed to return separate factual claims with source IDs. The API validates each claim's IDs against the retrieved evidence, drops claims without a valid source, and adds inline citation markers.
+4. Local development asks Ollama for separate claims with source IDs. Hosted research selects matching sentences from retrieved evidence directly and does not send document content to an external model. The API validates citation IDs and adds inline markers.
 5. The API stores a research session, answer, and citations, and returns the source text and an explicit insufficient-evidence result. A history/follow-up UI is not implemented yet.
 6. The source panel opens the authorized document at the cited page/passage. A citation is never accepted merely because the model returned a plausible document name or page number.
 
 ### Summaries, comparison, and reports
 
-These operations use the same retrieval and citation pipeline. Comparison retrieves evidence separately for each selected document, then asks the model to contrast evidence and mark disagreements as potential contradictions with citations on both sides. Long reports are generated from bounded, cited sections rather than one unbounded prompt.
+These operations are planned extensions. They should use the same retrieval and citation pipeline and keep hosted document content within the configured data services.
 
 ## 5. Retrieval and evidence design
 
@@ -150,19 +153,19 @@ Authentication identities remain in Supabase Auth; application tables refer to t
 
 ## 8. Free-tier and privacy plan
 
-The local workflow uses free/open-source software and no paid model API: GitHub for source control and public-repository CI, Docker Compose with the pgvector PostgreSQL image, and Ollama for local embedding and generation. Optional hosted tiers can serve as a portfolio demo but have limits and do not provide production guarantees.
+The local workflow uses free/open-source software and no paid model API: GitHub for source control and public-repository CI, Docker Compose with the pgvector PostgreSQL image, and Ollama for local embedding and generation. The hosted personal demo uses Vercel and Supabase free offerings, which have limits and do not provide production guarantees.
 
 | Service | Planned use | Current free-plan reality |
 | --- | --- | --- |
 | GitHub | Public source repository and CI | Public project ownership and workflow history under the owner's account. |
 | GitHub public repository | Source, issue tracking, CI | Standard GitHub-hosted Actions runners are free for public repositories, per the official billing documentation. |
-| Supabase Free (optional) | Postgres/pgvector, Auth, private file storage | Free tier has quotas and may pause inactive projects. Verify current limits before deployment; keep backups of anything important. |
-| Vercel Hobby (optional) | Personal portfolio frontend | Vercel describes Hobby as for personal, non-commercial use. It hosts the web app, not this API/worker/model stack. |
+| Supabase Free | Postgres/pgvector, Auth, private file storage | Connected through Vercel Marketplace. The free tier has quotas and may pause inactive projects. Keep backups of anything important. |
+| Vercel Hobby | Personal portfolio frontend and FastAPI API | Vercel describes Hobby as for personal, non-commercial use. Vercel Queues are in Beta and available on all plans; usage limits apply. |
 | Ollama + local model | Embeddings and generation | No per-request provider charge; inference uses the developer's computer. Model speed depends on available memory/CPU/GPU. |
 | pgvector PostgreSQL Docker image | Local vector database | Runs locally without a hosted database account; the developer supplies disk and compute. |
-| Gemini Developer API Free Tier (optional) | Hosted demo inference only, if selected | Has a no-cost tier for certain models, with limits; Google's pricing page says free-tier content may be used to improve its products. Do not send private, confidential, or personal documents through this option. |
+| Hosted model API | Not used | Hosted document contents stay within the user's Supabase project; the hosted API uses extractive evidence matching. |
 
-**Current path:** develop and run locally with Postgres/pgvector, Ollama, and private local storage. The API includes optional Supabase Auth and private Storage adapters; the web app can be deployed as a personal Vercel project. A complete hosted demo still needs a reachable API, worker, and Ollama-compatible model service. No cloud resources or secrets have been provisioned for this repository. No free tier is an uptime, backup, privacy, or capacity guarantee.
+**Current path:** local development uses Postgres/pgvector, Ollama, and private local storage. The hosted demo uses the Vercel web/API projects, Vercel Queues, and Supabase Auth/Postgres/private Storage. Its source-only research mode avoids external model calls. Free plans have limits and do not guarantee uptime, backups, privacy, or capacity.
 
 Official plan and security references (checked December 2026):
 

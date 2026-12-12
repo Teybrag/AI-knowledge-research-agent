@@ -63,7 +63,11 @@ class SupabaseStorage:
         return {"apikey": self.key, "Authorization": f"Bearer {self.key}"}
 
     def save(self, key: str, data: bytes) -> None:
-        headers = {**self._headers(), "Content-Type": "application/octet-stream"}
+        content_type = {
+            ".pdf": "application/pdf",
+            ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        }.get(Path(key).suffix.lower(), "application/octet-stream")
+        headers = {**self._headers(), "Content-Type": content_type}
         response = httpx.post(self._url(key), content=data, headers=headers, timeout=60)
         response.raise_for_status()
 
