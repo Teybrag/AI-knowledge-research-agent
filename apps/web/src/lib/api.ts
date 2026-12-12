@@ -1,7 +1,7 @@
 import { createBrowserClient } from "@supabase/ssr";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-const baseUrl = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000";
+const baseUrl = process.env.NEXT_PUBLIC_API_BASE_URL ?? (process.env.NODE_ENV === "development" ? "http://localhost:8000" : "");
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 let supabase: SupabaseClient | null = null;
@@ -13,6 +13,9 @@ function authClient() {
 }
 
 export async function apiFetch(path: string, init: RequestInit = {}) {
+  if (!baseUrl) {
+    return Response.json({ detail: "The research API is not deployed yet." }, { status: 503 });
+  }
   const headers = new Headers(init.headers);
   const client = authClient();
   if (client) {
