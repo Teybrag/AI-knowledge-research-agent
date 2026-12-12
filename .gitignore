@@ -1,0 +1,35 @@
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# JavaScript / Next.js
+node_modules/
+.next/
+out/
+coverage/
+
+# Local data, model files, and generated artifacts
+data/local/
+models/
+*.gguf
+*.safetensors
+*.onnx
+*.pt
+*.bin
+
+# Tool and editor files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
