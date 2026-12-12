@@ -8,7 +8,7 @@ The agent is designed to ingest a document library, retrieve evidence for a ques
 
 ## Project status
 
-The architecture and delivery plan are prepared for review. Implementation starts after the architecture is approved, so the first repository commit contains project documentation rather than unfinished application code.
+The architecture is approved. Phase 1 now contains a FastAPI service with an environment-backed health endpoint and a responsive Next.js workspace dashboard that checks the live API. Document upload, indexing, retrieval, and cited answers are being added in later phases.
 
 ## Architecture at a glance
 
@@ -50,9 +50,36 @@ These are project goals, not implemented features yet.
 
 Local development and model inference are planned to run without paid APIs. A free-tier hosted demo is possible, with provider quotas, cold starts, and storage limits. The design keeps private document content on the local model path by default; any hosted model provider must be an explicit choice. See the [free-tier and privacy notes](docs/architecture.md#free-tier-and-privacy-plan).
 
-## Planned developer setup
+## Run the foundation locally
 
-The exact commands will be added in the setup phase after the architecture review. The intended toolchain is Python, Node.js, Git, Docker for local services, and Ollama for local model inference. No API key is required for the local-first path.
+Requirements: Python 3.12, Node.js, and npm.
+
+In PowerShell, from the repository root:
+
+```powershell
+python -m venv apps/api/.venv
+apps/api/.venv/Scripts/python.exe -m pip install -e "apps/api[dev]"
+Copy-Item apps/api/.env.example .env
+apps/api/.venv/Scripts/python.exe -m uvicorn knowledge_agent.main:app --app-dir apps/api/src --reload
+```
+
+In a second PowerShell window:
+
+```powershell
+Set-Location apps/web
+Copy-Item .env.example .env.local
+npm install
+npm run dev
+```
+
+Open `http://localhost:3000`. The API is available at `http://localhost:8000`; interactive API documentation is at `http://localhost:8000/docs`.
+
+Run the API checks from the repository root:
+
+```powershell
+apps/api/.venv/Scripts/python.exe -m pytest apps/api/tests
+apps/api/.venv/Scripts/ruff.exe check apps/api/src apps/api/tests
+```
 
 ## License
 
