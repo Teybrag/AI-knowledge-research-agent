@@ -19,7 +19,7 @@ from knowledge_agent.db.models import (
     ResearchSession,
     SessionLibrary,
 )
-from knowledge_agent.services.ollama import OllamaClient
+from knowledge_agent.services.ai import ResearchAIClient
 
 
 def reciprocal_rank_fusion(*ranked_lists: list[DocumentChunk], limit: int) -> list[DocumentChunk]:
@@ -66,7 +66,9 @@ def answer_question(
     owner_user_id: UUID,
     library_ids: list[UUID],
     question: str,
-    client: OllamaClient | None = None,
+    client: ResearchAIClient | None = None,
+    use_hosted_ai: bool = False,
+    gateway_token: str | None = None,
 ) -> dict:
     libraries = list(
         session.scalars(
@@ -89,9 +91,9 @@ def answer_question(
             "answer": "I couldn't find evidence for this question in the selected documents.",
             "citations": [],
             "insufficient_evidence": True,
-            "model": settings.research_model_name,
+            "model": "source-only evidence search",
         }
-    provider = client or OllamaClient()
+    provider = client or ResearchAIClient(settings)
     query_vector = provider.embed([question])[0]
     base = (
         select(DocumentChunk)
@@ -120,7 +122,7 @@ def answer_question(
             "answer": "I couldn't find evidence for this question in the selected documents.",
             "citations": [],
             "insufficient_evidence": True,
-            "model": settings.research_model_name,
+            "model": "source-only evidence search",
         }
 
     source_rows = session.execute(
@@ -142,7 +144,12 @@ def answer_question(
                 "text": chunk.content[:5000],
             }
         )
-    generated = provider.answer(question, evidence)
+    generated = provider.answer(
+        question,
+        evidence,
+        use_hosted_ai=use_hosted_ai,
+        gateway_token=gateway_token,
+    )
     known = {str(chunk.id) for chunk in selected}
     claims = generated.get("claims", [])
     if not isinstance(claims, list):
@@ -181,8 +188,12 @@ def answer_question(
         session_id=research_session.id,
         role="assistant",
         content=answer,
-        model_name=settings.research_model_name,
-        retrieval_metadata={"question": question, "source_ids": source_ids},
+        model_name=provider.model_name(use_hosted_ai),
+        retrieval_metadata={
+            "question": question,
+            "source_ids": source_ids,
+            "hosted_ai_used": settings.ai_backend == "vercel_gateway" and use_hosted_ai,
+        },
     )
     session.add(message)
     session.flush()
@@ -202,5 +213,5 @@ def answer_question(
         "answer": answer,
         "citations": citations,
         "insufficient_evidence": insufficient,
-        "model": settings.research_model_name,
+        "model": provider.model_name(use_hosted_ai),
     }

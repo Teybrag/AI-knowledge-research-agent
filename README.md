@@ -9,7 +9,7 @@ A private workspace for organizing PDF and Word documents, searching their conte
 - Private libraries and user-scoped API access. Local development uses a fixed local identity; optional Supabase Auth verifies signed access tokens.
 - PDF and DOCX upload with size/type checks, duplicate detection, and a private local or Supabase Storage adapter.
 - A PostgreSQL job queue with retrying ingestion. The hosted app triggers jobs through Vercel Queues; local development uses the polling worker.
-- Local Ollama embeddings and answer generation. The hosted path uses stable lexical feature vectors and source sentence matching, so private document text is not sent to an external model provider.
+- Local Ollama embeddings and answer generation. Hosted research defaults to source-only answers; an explicit per-answer opt-in enables Vercel AI Gateway generation while keeping the stable lexical feature vectors used by hosted retrieval.
 - Retrieval combines vector and PostgreSQL full-text rankings. Every answer cites passages stored from the source document.
 - Answers are assembled from claims whose source IDs were checked against retrieved chunks. Unsupported claims are dropped; cited excerpts come from stored document text.
 - A responsive Next.js dashboard, library upload/status screens, and a multi-library research desk.
@@ -23,7 +23,9 @@ The public source repository and CI are on [GitHub](https://github.com/Teybrag/A
 
 The hosted app is live at [ai-knowledge-research-agent.vercel.app](https://ai-knowledge-research-agent.vercel.app), backed by the [FastAPI service](https://ai-knowledge-research-agent-api.vercel.app) and its [API reference](https://ai-knowledge-research-agent-api.vercel.app/docs). [Supabase](https://supabase.com/docs/guides/integrations/vercel-marketplace) is connected through Vercel's Marketplace for PostgreSQL, Auth, and private file storage. [Vercel Queues](https://vercel.com/docs/queues) handles hosted document processing.
 
-The hosted research mode selects and quotes matching sentences from the user's own documents. It does not generate responses with a hosted LLM or send document text to a third-party model. For model-generated answers, run the local workflow with Ollama. The services are configured on GitHub's public-repository offering, Vercel Hobby, and Supabase Free; each service has usage limits, and Vercel Hobby is for personal, non-commercial use. See [GitHub Actions billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions), [Vercel Hobby terms](https://vercel.com/docs/plans/hobby), and [Supabase pricing](https://supabase.com/pricing) for current limits.
+Hosted research defaults to source-only answers. Checking “Use hosted AI for this answer” sends the question and retrieved passages, with internal source IDs, to Vercel AI Gateway and Meta; document names and page labels stay in this app. The request asks Gateway to route only to a provider that disallows prompt training; it can fail if no eligible provider is available. This does not request zero data retention, and there is no paid-model fallback. Meta Muse Ember 1.1 is currently listed with free token pricing, but model availability, terms, and pricing can change. Vercel deployments use the function's OIDC token, so a separate model API key is not required. See [the current model listing](https://vercel.com/ai-gateway/models/meta/muse-ember-1.1), [Gateway prompt-training controls](https://vercel.com/docs/ai-gateway/security-and-compliance/disallow-prompt-training), and [Gateway authentication](https://vercel.com/docs/ai-gateway/authentication-and-byok).
+
+The other services use GitHub's public-repository offering, Vercel Hobby, and Supabase Free; each has usage limits, and Vercel Hobby is for personal, non-commercial use. See [GitHub Actions billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions), [Vercel Hobby terms](https://vercel.com/docs/plans/hobby), and [Supabase pricing](https://supabase.com/pricing) for current limits.
 
 ## Run locally on Windows PowerShell
 
@@ -74,7 +76,7 @@ On managed Windows systems where application-control blocks SQLAlchemy's optiona
 
 The hosted web app uses Supabase Auth. Create an account from the sign-in screen to use private libraries. Uploaded PDF and DOCX files are stored in a private Supabase bucket, indexed asynchronously, and kept separate by account. The API and queue consumer run on Vercel; the database and files use the Supabase resource connected through Vercel.
 
-The deployed service uses source-only retrieval to keep uploaded document contents out of hosted model providers. The API health check is at `/api/v1/health`, database readiness is at `/api/v1/ready`, and OpenAPI is at `/openapi.json`.
+The deployed service defaults to source-only retrieval. The research desk shows an explicit hosted-AI checkbox when the API is configured for Gateway; using it sends the question and retrieved passages, with internal source IDs, to the external Gateway/model provider. Document names and page labels stay in the app. The API requests a no-prompt-training provider and does not use a paid fallback, but it does not request zero data retention. The API health check is at `/api/v1/health`, database readiness is at `/api/v1/ready`, and OpenAPI is at `/openapi.json`.
 
 ## Checks
 

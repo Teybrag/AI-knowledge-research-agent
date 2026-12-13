@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field, field_validator
 class ResearchQuestion(BaseModel):
     question: str = Field(min_length=3, max_length=5000)
     library_ids: list[UUID] = Field(min_length=1, max_length=20)
+    use_hosted_ai: bool = False
 
     @field_validator("question")
     @classmethod

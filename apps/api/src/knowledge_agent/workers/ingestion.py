@@ -15,9 +15,9 @@ from sqlalchemy.orm import Session, joinedload
 from knowledge_agent.core.config import get_settings
 from knowledge_agent.db.models import Document, DocumentChunk, DocumentVersion, IngestionJob
 from knowledge_agent.db.session import get_session_factory
+from knowledge_agent.services.ai import ResearchAIClient
 from knowledge_agent.services.chunking import chunk_units
 from knowledge_agent.services.local_storage import get_storage
-from knowledge_agent.services.ollama import OllamaClient
 from knowledge_agent.services.text_extraction import extract_document
 
 logger = logging.getLogger(__name__)
@@ -25,7 +25,7 @@ logger = logging.getLogger(__name__)
 
 def process_one(
     session: Session,
-    client: OllamaClient | None = None,
+    client: ResearchAIClient | None = None,
     *,
     job_id: UUID | None = None,
 ) -> bool:
@@ -74,7 +74,7 @@ def process_one(
         finally:
             temp_path.unlink(missing_ok=True)
         drafts = chunk_units(units)
-        provider = client or OllamaClient()
+        provider = client or ResearchAIClient()
         vectors: list[list[float]] = []
         for start in range(0, len(drafts), 32):
             vectors.extend(provider.embed([draft.text for draft in drafts[start : start + 32]]))

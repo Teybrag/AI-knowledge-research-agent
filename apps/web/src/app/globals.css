@@ -194,6 +194,11 @@ button:focus-visible, a:focus-visible { outline: 3px solid #83cbb1; outline-offs
 .field-hint { display: block; margin-top: 6px; color: #959c97; font-size: 9px; }
 .question-form { margin-top: 22px; }
 .question-form textarea { resize: vertical; line-height: 1.65; }
+.ai-opt-in { display: flex; align-items: flex-start; gap: 10px; margin-top: 14px; border: 1px solid #dce8dc; border-radius: 9px; background: #f7faf6; padding: 12px; cursor: pointer; }
+.ai-opt-in input { width: 16px; height: 16px; flex: 0 0 auto; margin: 1px 0 0; accent-color: #27654e; }
+.ai-opt-in span { display: flex; flex-direction: column; gap: 4px; }
+.ai-opt-in strong { color: #435149; font-size: 11px; }
+.ai-opt-in small { color: #737d76; font-size: 10px; line-height: 1.6; }
 .question-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; }
 .question-actions span, .model-label { color: #959c97; font-size: 9px; }
 .answer-card { max-width: 820px; margin-top: 16px; }

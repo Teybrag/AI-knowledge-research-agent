@@ -22,8 +22,8 @@ The first release is not intended to promise enterprise scale, guaranteed uptime
 | Authentication | Supabase Auth | Managed sign-in for the portfolio build; the API verifies access tokens and derives the actor from the token subject. |
 | File storage | Private local directory in development; private Supabase Storage in the hosted app | The browser never receives the service-role key. |
 | Ingestion queue | PostgreSQL `ingestion_jobs` table; Vercel Queues trigger for hosted jobs | The database records job state and retries; Vercel Queues delivers hosted work. Local development polls the database. |
-| Embeddings | Ollama locally; deterministic 768-dimension lexical feature vectors when hosted | The hosted path sends no document text to an external model service. Changing embedding strategy requires re-indexing. |
-| Generation | Ollama `qwen2.5:3b` locally; extractive sentence matching when hosted | Local inference uses the developer's computer. Hosted answers quote ranked source sentences instead of using an external LLM. |
+| Embeddings | Ollama locally; deterministic 768-dimension lexical feature vectors when hosted | Hosted embedding and retrieval do not send document text to an embedding provider. Changing embedding strategy requires re-indexing. |
+| Generation | Ollama `qwen2.5:3b` locally; source-only by default when hosted, with explicit opt-in to Vercel AI Gateway and Meta Muse Ember 1.1 | The hosted model receives the question and retrieved passage text with internal source IDs only after per-answer consent; document names and page labels remain in the app. Requests set `disallowPromptTraining`; zero data retention is not requested. |
 | Evaluation | A versioned JSONL benchmark plus a small evaluation module; Ragas may be added after the baseline | Retrieval metrics can be computed deterministically; judge-based metrics can use the same local model and be reported separately. |
 | Local environment | Docker Compose, Python virtual environment, Node.js LTS | Reproducible local Postgres/pgvector and app services without needing a cloud account to develop. |
 | CI | GitHub Actions | Run formatting, type checks, and automated tests on pushes and pull requests within GitHub's free public-repository offering. |
@@ -105,7 +105,7 @@ flowchart TB
 1. The API verifies identity and confirms every selected library belongs to the caller's personal workspace.
 2. The retrieval service embeds the query, filters to the authorized workspace/library/document set, retrieves vector candidates and PostgreSQL full-text candidates, and fuses the rankings. Optional reranking is a later measured improvement.
 3. The research service assembles a bounded evidence pack with stable source IDs and page metadata. Prior conversation is included only within the same authorized session and does not replace evidence retrieval.
-4. Local development asks Ollama for separate claims with source IDs. Hosted research selects matching sentences from retrieved evidence directly and does not send document content to an external model. The API validates citation IDs and adds inline markers.
+4. Local development asks Ollama for separate claims with source IDs. Hosted research defaults to matching source sentences. Only an explicit per-answer opt-in sends the question and retrieved passage text with internal source IDs to Vercel AI Gateway; document names and page labels stay in the app. The request filters for a provider that disallows prompt training; if none qualifies, it fails without a paid fallback. The API validates citation IDs and adds inline markers.
 5. The API stores a research session, answer, and citations, and returns the source text and an explicit insufficient-evidence result. A history/follow-up UI is not implemented yet.
 6. The source panel opens the authorized document at the cited page/passage. A citation is never accepted merely because the model returned a plausible document name or page number.
 
@@ -163,9 +163,9 @@ The local workflow uses free/open-source software and no paid model API: GitHub 
 | Vercel Hobby | Personal portfolio frontend and FastAPI API | Vercel describes Hobby as for personal, non-commercial use. Vercel Queues are in Beta and available on all plans; usage limits apply. |
 | Ollama + local model | Embeddings and generation | No per-request provider charge; inference uses the developer's computer. Model speed depends on available memory/CPU/GPU. |
 | pgvector PostgreSQL Docker image | Local vector database | Runs locally without a hosted database account; the developer supplies disk and compute. |
-| Hosted model API | Not used | Hosted document contents stay within the user's Supabase project; the hosted API uses extractive evidence matching. |
+| Vercel AI Gateway + Meta Muse Ember 1.1 | Optional hosted answer generation | The model listing currently reports free token pricing; price and availability can change. Requests ask for a provider that disallows prompt training but do not request zero data retention. No paid-model fallback is configured. |
 
-**Current path:** local development uses Postgres/pgvector, Ollama, and private local storage. The hosted demo uses the Vercel web/API projects, Vercel Queues, and Supabase Auth/Postgres/private Storage. Its source-only research mode avoids external model calls. Free plans have limits and do not guarantee uptime, backups, privacy, or capacity.
+**Current path:** local development uses Postgres/pgvector, Ollama, and private local storage. The hosted demo uses the Vercel web/API projects, Vercel Queues, and Supabase Auth/Postgres/private Storage. Hosted research is source-only by default; an explicit opt-in calls Vercel AI Gateway with retrieved passages. Free plans have limits and do not guarantee uptime, backups, privacy, or capacity.
 
 Official plan and security references (checked December 2026):
 
